@@ -4,8 +4,8 @@
 <title>Omia · Камера — OCHIONIC</title>
 <meta name="description" content="Голосовая помощница OCHIONIC с камерой.">
 <meta name="theme-color" content="#07100c"><meta name="robots" content="noindex">
-<link rel="icon" type="image/svg+xml" href="/ochionic-icon.svg"><link rel="stylesheet" href="/camera.css?v=4">
-<script defer src="/omia/recognizer.js?v=2"></script><script defer src="/camera.js?v=4"></script>
+<link rel="icon" type="image/svg+xml" href="/ochionic-icon.svg"><link rel="stylesheet" href="/camera.css?v=5">
+<script defer src="/omia/recognizer.js?v=2"></script><script defer src="/camera.js?v=5"></script>
 </head><body>
 <main id="scene" tabindex="0" aria-label="Включить помощницу Omia касанием">
 <video id="viewfinder" autoplay muted playsinline aria-hidden="true" hidden></video>
@@ -14,11 +14,12 @@
 <section id="entry" class="entry">
 <p class="eyebrow">Голосовая помощница</p><h1>Omia</h1>
 <p id="intro">Коснись экрана, чтобы начать.</p>
-<small>Нужен доступ к камере и микрофону. Речь распознаётся на устройстве. Omia сама выбирает, когда отправить кадр на анализ и сменить ракурс. Для остановки коснись экрана снова.</small>
+<small>Нужен доступ к камере и микрофону. Речь распознаётся на устройстве. Жесты распознаются на устройстве. Omia иногда отправляет кадры для анализа сцены. Диалог помнит до конца сеанса. Для остановки коснись экрана снова.</small>
 </section>
 <section id="overlay" class="overlay" hidden>
 <p id="mode" class="mode" aria-live="off"></p>
 <p id="caption" class="caption" role="status" aria-live="polite"></p>
+<form id="message" aria-label="Написать Omia"><input id="draft" aria-label="Текст сообщения" autocomplete="off" enterkeyhint="send" maxlength="600" placeholder="Написать Omia…"><button type="submit" aria-label="Отправить сообщение">↑</button></form>
 </section>
 <noscript><p class="noscript">Чтобы включить камеру и голос, разреши JavaScript.</p></noscript>
 </main></body></html>

@@ -3,9 +3,14 @@
   const $=id=>document.getElementById(id), scene=$('scene'), entry=$('entry'), intro=$('intro'), overlay=$('overlay'), state=$('mode'), caption=$('caption'), video=$('viewfinder');
   const media=navigator.mediaDevices, Audio=window.AudioContext||window.webkitAudioContext;
   const endpoint='https://ochionic-agents.vercel.app/camera/ask';
+  const form=$('message'), draft=$('draft'), send=form.querySelector('button');
   const say=t=>caption.textContent=t, tm=()=>Date.now(), stop=s=>s?.getTracks().forEach(t=>t.stop());
   const alive=s=>current===s&&!document.hidden;
+  const fingerQuestion=p=>/(?:сколько.*пальц|посчитай.*пальц|число.*пальц)/iu.test(p);
+  const fingers=n=>`Вижу ${n} ${n===1?'палец':n>=2&&n<=4?'пальца':'пальцев'}.`;
   const mayAsk=p=>/(?:видишь|посмотри|взгляни|покажи|в кадре|в кадр|перед камерой|на камере|что за|это за|какого цвета|что у меня в рук|что вокруг|что перед нами|надпис[ьи]|прочита[йть]|что написано|распознай)/iu.test(p);
+  const SETTLE=4200, CONFIRM_AFTER=9000, TURN_START=15000, OBSERVE_INTERVAL=30000;
+  const rear=/back|rear|environment|задн|основн/iu, front=/front|user|передн|фронт|селфи/iu;
   let current=null;
   const commandGrammar=JSON.stringify(['смени камеру','поменяй камеру','переверни камеру','переключи камеру','включи фронтальную камеру','включи переднюю камеру','включи заднюю камеру','заднюю камеру','переднюю камеру','фронтальную камеру','что ты видишь','что видишь','выключи камеру','остановись','[unk]']);
   function update(s){
@@ -15,35 +20,38 @@
     scene.setAttribute('aria-label',live?'Остановить помощницу Omia касанием':'Включить помощницу Omia касанием');
     if(!live)return;
     const voice=s.speaking?'Говорю':s.mic?s.muted?'Микрофон на паузе':'Слушаю':s.micError?'Микрофон недоступен':'Включаю микрофон';
-    const cam=s.sending?'Кадр отправлен':s.switching?'Меняю ракурс':s.cameraMuted?'Камера на паузе':s.stream?(s.facing==='user'?'Фронтальная камера':'Задняя камера'):'Камера выключена';
-    state.textContent=`${voice} · ${cam}`;
+    const cam=s.switching?(s.switching==='start'?'Открываю заднюю камеру':'Меняю ракурс'):s.cameraMuted?'Камера на паузе':s.stream?(s.facing==='user'?'Фронтальная камера':'Задняя камера'):'Камера выключена';
+    state.textContent=`${voice} · ${cam}${s.sending?' · Анализ кадра':''}`;
   }
   function unplug(s){stop(s.stream);s.stream=null;s.cameraMuted=false;if(current&&current!==s)return;video.srcObject=null;video.hidden=true;}
   async function camera(s,facing,reason){
     if(!alive(s)||s.switching)return false;
     const prev=s.facing, old=s.stream?.getVideoTracks()[0]?.getSettings().deviceId;
-    s.switching=true;unplug(s);update(s);
+    s.switching=reason;resetHand(s);unplug(s);update(s);
     const facingConfig={audio:false,video:{facingMode:{exact:facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:16,max:30}}};
     const byId=id=>({audio:false,video:{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}});
-    const attach=(stream,direction)=>{
+    const attach=(stream,direction,exact=false)=>{
       if(!alive(s)){stop(stream);return false;}const t=stream.getVideoTracks()[0];if(!t){stop(stream);return false;}
-      s.stream=stream;s.facing=t.getSettings().facingMode||direction;
+      const actual=t.getSettings().facingMode, label=t.label||'';
+      const wrong=direction==='environment'?front:rear, right=direction==='environment'?rear:front;
+      if((actual&&actual!==direction)||(wrong.test(label)&&!right.test(label))||(!actual&&!exact&&!right.test(label))){stop(stream);return false;}
+      s.stream=stream;s.facing=actual||direction;
       t.addEventListener('ended',()=>{if(alive(s)&&s.stream===stream){unplug(s);update(s);}});
       t.addEventListener('mute',()=>{if(alive(s)&&s.stream===stream){s.cameraMuted=true;update(s);}});t.addEventListener('unmute',()=>{if(alive(s)&&s.stream===stream){s.cameraMuted=false;update(s);}});
       video.dataset.facing=s.facing;video.hidden=false;video.srcObject=stream;void video.play().catch(()=>{});return true;
     };
     try{
-      let src;
-      try{src=await media.getUserMedia(facingConfig);}catch(e){
+      let src, exact=false;
+      try{src=await media.getUserMedia(facingConfig);exact=media.getSupportedConstraints?.().facingMode===true;}catch(e){
         if(!alive(s)||!['NotFoundError','OverconstrainedError'].includes(e.name))throw e;
         const list=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId&&d.deviceId!==old);
-        const pattern=facing==='user'?/front|user|передн|фронт/iu:/back|rear|environment|задн|основн/iu;
-        const dev=list.find(d=>pattern.test(d.label))||(old&&list.length===1?list[0]:null);if(!dev||!alive(s))throw e;
+        const pattern=facing==='user'?front:rear;
+        const dev=list.find(d=>pattern.test(d.label));if(!dev||!alive(s))throw e;
         src=await media.getUserMedia(byId(dev.deviceId));
       }
-      if(!attach(src,facing))return false;
+      if(!attach(src,facing,exact))throw Error('wrong camera');
       try{s.devices=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput').length||1;}catch{s.devices=1;}
-      s.shot=null;s.opened=tm();return true;
+      s.shot=null;s.opened=tm();s.unclearAt=0;return true;
     }catch(e){
       if(!alive(s))return false;
       if(old){try{attach(await media.getUserMedia(byId(old)),prev);}catch{}}
@@ -65,7 +73,7 @@
     if(picture)s.lastFrame=tm();update(s);
     const timer=setTimeout(()=>controller.abort(),30000);
     try{
-      const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,600),frame:picture,mode}),credentials:'omit',cache:'no-store',signal:controller.signal});
+      const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,600),frame:picture,mode,...(mode==='observe'&&s.lastObservation?{previous_observation:s.lastObservation}:null),...(mode==='assist'?{history:s.history,scene_note:s.lastObservation}:null)}),credentials:'omit',cache:'no-store',signal:controller.signal});
       if(r.status===429)s.cool=tm()+45000;
       if(!r.ok||!alive(s))return null;
       const p=await r.json();return typeof p.answer==='string'&&p.answer.trim()&&!!p.used_frame===!!picture?p:null;
@@ -100,24 +108,61 @@
     }else fallback();
   }
   function show(s,t,audible=false){if(!alive(s))return;say(t);if(audible)speak(s,t);}
+  function record(s,text,answer){s.history.push({role:'user',content:text},{role:'assistant',content:answer});if(s.history.length>8)s.history.splice(0,s.history.length-8);}
+  function resetHand(s){s.gesture=null;s.handCandidate=null;s.gestureAt=0;s.announcedGesture=null;}
+  function hands(s){
+    if(!alive(s)||!s.scan||!s.stream||s.switching||s.cameraMuted||video.readyState<2||video.currentTime===s.handTime)return;
+    s.handTime=video.currentTime;
+    let n;try{n=s.scan(video);}catch{s.scan=null;return;}
+    if(n===null){s.handCandidate=null;if(tm()-s.gestureAt>850)resetHand(s);return;}
+    if(n!==s.handCandidate?.n)s.handCandidate={n,at:tm(),samples:0};
+    s.handCandidate.samples++;
+    if(s.handCandidate.samples<3||tm()-s.handCandidate.at<550)return;
+    s.gesture=n;s.gestureAt=tm();
+    if(n>0&&n!==s.announcedGesture&&tm()-s.spokeGestureAt>2200&&!s.pending&&!s.busy&&!s.speaking&&!draft.matches(':focus')){
+      s.announcedGesture=n;s.spokeGestureAt=tm();s.unclearAt=0;s.lastObservation=fingers(n);show(s,s.lastObservation,true);
+    }
+  }
   function fingerprint(s){
     if(!s.stream||s.cameraMuted||video.readyState<2)return null;
     try{const c=document.createElement('canvas');c.width=12;c.height=8;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(video,0,0,12,8);return g.getImageData(0,0,12,8).data;}catch{return null;}
   }
   function changed(a,b){if(!b)return true;let delta=0;for(let i=0;i<a.length;i+=4)delta+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);return delta/(a.length*.75)>25;}
   async function otherView(s,result){
-    if(!alive(s)||!result?.other_view||s.devices<2||tm()<s.turnAfter)return false;
-    s.turnAfter=tm()+90000;return camera(s,s.facing==='user'?'environment':'user','auto');
+    if(!alive(s)||!result?.other_view||s.devices<2||tm()<s.turnAfter||tm()-s.opened<TURN_START)return false;
+    if(!s.unclearAt){s.unclearAt=tm();return false;}
+    if(tm()-s.unclearAt<CONFIRM_AFTER)return false;
+    s.unclearAt=0;s.turnAfter=tm()+90000;return camera(s,s.facing==='user'?'environment':'user','auto');
+  }
+  function repeat(a,b){
+    if(!b)return false;
+    const norm=t=>t.toLowerCase().replace(/ё/g,'е').match(/[а-яa-z0-9]+/gu)?.filter(w=>w.length>3)||[];
+    const x=new Set(norm(a)), y=new Set(norm(b));
+    let match=0;for(const w of x)if(y.has(w))match++;
+    return a.trim().toLowerCase()===b.trim().toLowerCase()||(match>1&&match/Math.max(x.size,y.size)>.66);
   }
   async function notice(s){
-    if(!alive(s)||s.busy||s.speaking||s.pending||s.switching||tm()<s.cool||tm()-s.opened<1900||tm()-s.lastFrame<30000||tm()-s.interacted<7500)return;
-    const signature=fingerprint(s);if(!signature||!changed(signature,s.shot))return;
+    if(!alive(s)||s.busy||s.speaking||s.pending||s.switching||tm()<s.cool||tm()-s.opened<SETTLE||tm()-s.interacted<7500)return;
+    const recovering=!!s.unclearAt, interval=recovering?CONFIRM_AFTER:OBSERVE_INTERVAL;
+    if(tm()-s.lastFrame<interval)return;
+    const signature=fingerprint(s);if(!signature||(!recovering&&!changed(signature,s.shot))||s.gesture>0)return;
     s.busy=true;
     try{
       const picture=await frame(s);if(!picture||!alive(s))return;
       const result=await reply(s,'Опиши сцену.', 'observe',picture);if(!result||!alive(s))return;
-      s.shot=signature;if(!s.pending&&await otherView(s,result)){show(s,'Проверяю другой ракурс.');return;}
-      if(!s.pending)show(s,result.answer);
+      if(s.pending||s.gesture>0||s.speaking){s.unclearAt=0;return;}
+      if(result.other_view){
+        if(!s.unclearAt)s.unclearAt=tm();
+        if(await otherView(s,result)){
+          show(s,'Проверяю другой ракурс.');s.lastFrame=tm()-OBSERVE_INTERVAL+SETTLE;return;
+        }
+        if(!s.lastObservation&&(!caption.textContent||caption.textContent==='Подключаюсь…'))show(s,'Пока не могу разобрать сцену.');
+        return;
+      }
+      s.unclearAt=0;s.shot=signature;
+      if(result.clear&&(!s.lastObservation||result.new_scene)&&!repeat(result.answer,s.lastObservation)){
+        s.lastObservation=result.answer;show(s,result.answer,true);
+      }
     }finally{s.busy=false;drain(s);}
   }
   async function drain(s){
@@ -129,9 +174,10 @@
         const ok=await camera(s,item.direction,'voice');if(!alive(s))return;
         show(s,ok?(item.direction==='user'?'Включила фронтальную камеру.':'Включила заднюю камеру.'):'Не удалось переключить камеру.',true);return;
       }
-      if(tm()<s.cool){show(s,'Сейчас нужно немного подождать.',true);return;}
       const text=item.text;let picture=null, result=null;
-      if(mayAsk(text)){
+      if(fingerQuestion(text)&&s.gesture!==null&&tm()-s.gestureAt<950){const answer=s.gesture?fingers(s.gesture):'Сейчас не вижу вытянутых пальцев.';record(s,text,answer);show(s,answer,true);return;}
+      if(tm()<s.cool){show(s,'Сейчас нужно немного подождать.',true);return;}
+      if(fingerQuestion(text)||mayAsk(text)){
         if(!s.stream)await camera(s,'environment','assist');
         picture=await frame(s);
         if(!picture){show(s,'Не могу получить изображение с камеры.',true);return;}
@@ -142,10 +188,11 @@
         picture=await frame(s);if(!picture){show(s,'Не могу получить изображение с камеры.',true);return;}
         result=await reply(s,text,'assist',picture);
       }
+      if(picture&&!result?.other_view)s.unclearAt=0;
       if(picture&&await otherView(s,result)){
         const second=await frame(s);if(second&&alive(s))result=await reply(s,text,'assist',second)||result;
       }
-      if(alive(s))show(s,result?.answer||'Сейчас не получилось ответить. Попробуй ещё раз.',true);
+      if(alive(s)){if(result?.answer)record(s,text,result.answer);show(s,result?.answer||'Сейчас не получилось ответить. Попробуй ещё раз.',true);}
     }finally{s.busy=false;drain(s);}
   }
   function queue(s,item){s.pending=item;void drain(s);}
@@ -180,25 +227,33 @@
       const node=new AudioWorkletNode(s.audio,'camera-listening',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]}), gain=s.audio.createGain();gain.gain.value=0;
       s.node=node;node.port.onmessage=e=>{if(alive(s)&&!s.speaking&&tm()>=s.ignoreUntil){s.rec.acceptWaveformFloat(e.data,16000);s.cmd.acceptWaveformFloat(e.data,16000);}};
       s.audio.createMediaStreamSource(s.audioMic).connect(node);node.connect(gain).connect(s.audio.destination);
-      track.enabled=true;s.mic=true;update(s);if(!caption.textContent||caption.textContent==='Подключаюсь…')say('Скажи «Что ты видишь?»');
+      track.enabled=true;s.mic=true;update(s);if(caption.textContent==='Подключаюсь…')say('');
     }catch{if(alive(s)){stop(s.audioMic);s.micError=true;update(s);if(!s.stream)say('Нет доступа к микрофону. Коснись экрана, чтобы остановить.');}}
   }
   function end(text){
-    const s=current;current=null;if(s){clearInterval(s.timer);s.request?.abort();unplug(s);stop(s.audioMic);s.worker?.terminate();try{s.node?.disconnect();s.rec?.remove();s.cmd?.remove();s.source?.stop();}catch{}if(s.utter)window.speechSynthesis?.cancel();s.audio?.close().catch(()=>{});s.lock?.release().catch(()=>{});}
+    const s=current;current=null;if(s){clearInterval(s.timer);clearInterval(s.handsTimer);draft.value='';draft.blur();refreshDraft();s.request?.abort();unplug(s);stop(s.audioMic);s.worker?.terminate();try{s.node?.disconnect();s.rec?.remove();s.cmd?.remove();s.source?.stop();}catch{}if(s.utter)window.speechSynthesis?.cancel();s.audio?.close().catch(()=>{});s.lock?.release().catch(()=>{});}
     intro.textContent=text;update(null);
   }
   function session(){
     if(current){end('Сеанс завершён. Коснись экрана, чтобы начать снова.');return;}
     if(!media?.getUserMedia){intro.textContent='Браузер не предоставляет доступ к камере и микрофону.';return;}
-    const s={audio:null,facing:'environment',opened:tm(),lastFrame:0,turnAfter:0,ignoreUntil:0,interacted:tm()-6800,cool:0,voiceRevision:0,textAt:0,commandAt:0};current=s;
+    const s={audio:null,facing:'environment',opened:tm(),lastFrame:0,lastObservation:'',unclearAt:0,turnAfter:tm()+TURN_START,ignoreUntil:0,interacted:tm()-6800,cool:0,voiceRevision:0,textAt:0,commandAt:0,history:[],gesture:null,spokeGestureAt:0,gestureAt:0};current=s;
     if(Audio)try{s.audio=new Audio();s.audio.resume().catch(()=>{});}catch{}
     say('Подключаюсь…');update(s);
     // Request camera and microphone only after the visitor starts this session.
     const setup=camera(s,'environment','start');void listen(s);void setup;
+    import('/camera-hands.js?v=5').then(m=>m.load()).then(scan=>{if(alive(s)){s.scan=scan;s.handsTimer=setInterval(()=>hands(s),360);}}).catch(()=>{});
     s.timer=setInterval(()=>{if(alive(s)){if(s.pending)void drain(s);else void notice(s);}},1400);
     if(navigator.wakeLock?.request)navigator.wakeLock.request('screen').then(lock=>{if(alive(s))s.lock=lock;else void lock.release().catch(()=>{});}).catch(()=>{});
   }
-  scene.addEventListener('click',session);scene.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();session();}});
+  function refreshDraft(){send.disabled=!draft.value.trim();}
+  draft.addEventListener('input',refreshDraft);refreshDraft();
+  form.addEventListener('submit',e=>{e.preventDefault();const text=draft.value.trim(),s=current;if(!s||!text)return;draft.value='';draft.blur();refreshDraft();
+    if(/^(остановись|выключи (камеру|микрофон|наблюдение))[.!]?$/iu.test(text)){end('Сеанс завершён. Коснись экрана, чтобы начать снова.');return;}
+    if(/^(?:смени|поменяй|переверни|переключи) камеру[.!]?$/iu.test(text)){queue(s,{direction:s.facing==='user'?'environment':'user'});return;}
+    queue(s,{text});
+  });
+  scene.addEventListener('click',e=>{if(!e.target.closest('#message'))session();});scene.addEventListener('keydown',e=>{if(e.target===scene&&(e.key==='Enter'||e.key===' ')){e.preventDefault();session();}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&current)end('Сеанс на паузе. Коснись экрана, чтобы продолжить.');});
   window.addEventListener('pagehide',()=>{if(current)end('Сеанс завершён. Коснись экрана, чтобы начать снова.');});
   update(null);
