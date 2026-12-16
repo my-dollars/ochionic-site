@@ -2,27 +2,25 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Разговор с камерой — OCHIONIC</title>
-<meta name="description" content="Эксперимент OCHIONIC: собеседник отвечает текстом на вопросы о том, что попало в кадр.">
+<meta name="description" content="Эксперимент OCHIONIC: собеседник описывает то, что попало в кадр, и реагирует на голосовые команды.">
 <meta name="theme-color" content="#0b100e"><meta name="robots" content="noindex">
-<link rel="icon" type="image/svg+xml" href="/ochionic-icon.svg"><link rel="stylesheet" href="/ochionic.css?v=610c4aa"><link rel="stylesheet" href="/camera.css?v=1">
-<script defer src="/omia/recognizer.js?v=2"></script><script defer src="/camera.js?v=2"></script>
+<link rel="icon" type="image/svg+xml" href="/ochionic-icon.svg"><link rel="stylesheet" href="/ochionic.css?v=610c4aa"><link rel="stylesheet" href="/camera.css?v=3">
+<script defer src="/omia/recognizer.js?v=2"></script><script defer src="/camera.js?v=3"></script>
 </head><body class="camera-app">
 <main class="camera-stage" id="main">
+<header class="camera-bar"><a href="/" aria-label="OCHIONIC — на главную">← OCHIONIC</a><p>Разговор с камерой</p></header>
+<section class="camera-screen" aria-label="Изображение и состояние устройств">
 <video id="viewfinder" autoplay muted playsinline aria-label="Изображение с камеры" hidden></video>
 <div class="camera-shade" aria-hidden="true"></div>
-<header class="camera-bar"><a href="/" aria-label="OCHIONIC — на главную">← OCHIONIC</a><p><span id="camera-dot" aria-hidden="true"></span> <span id="camera-mode">Камера выключена</span></p></header>
-<section class="camera-start" id="camera-start" aria-labelledby="page-title">
-<p class="camera-kicker">OCHIONIC · Эксперимент</p><h1 id="page-title">Разговор с камерой</h1>
-<p>Покажи то, о чём хочешь спросить. Ответ появится в облачке, как у агентов Omia.</p>
+<div class="camera-signals" aria-label="Состояние устройств"><span id="camera-mode">Камера выкл.</span><span id="mic-mode">Микрофон выкл.</span><span id="network-mode">Кадры не отправляются</span></div>
+<div class="camera-start" id="camera-start"><p class="camera-kicker">OCHIONIC · Эксперимент</p><h1>Покажи, что вокруг</h1><p>Наблюдение начнётся с задней камеры. Скажи «Смени камеру», чтобы показать другой ракурс.</p></div>
 </section>
 <section class="camera-deck" aria-label="Управление разговором">
 <div id="camera-log" class="camera-log" role="log" aria-label="Реплики"></div>
-<div class="camera-controls">
-<button type="button" id="camera-toggle" disabled>Включить камеру</button><button type="button" id="camera-switch" disabled>Сменить камеру</button><button type="button" id="camera-listen" aria-pressed="false" disabled>Микрофон</button>
-</div>
-<p id="camera-status" class="camera-status" role="status">Камера и микрофон включаются только по твоей команде.</p>
-<form id="camera-form"><label for="camera-text" class="visually-hidden">Введи вопрос</label><input id="camera-text" autocomplete="off" type="text" placeholder="Что ты видишь?" maxlength="600" required disabled><button id="camera-send" type="submit" disabled>Спросить</button></form>
-<details class="camera-notice"><summary>Что передаётся на сервер</summary><p>Когда камера включена, к вопросу прикладывается один кадр. Видео не транслируется. Речь распознаётся на устройстве; отправляется только текст. При первом запуске микрофона нужно загрузить около 50 МБ. Чтобы переключить камеру, введи или произнеси «Смени камеру» и нажми «Спросить». Не показывай личные данные и не снимай других без их согласия.</p></details>
+<p id="camera-status" class="camera-status" role="status">Устройства выключены. Пока ничего не отправляется.</p>
+<div class="camera-controls"><button type="button" id="session" disabled>Начать наблюдение</button><button type="button" id="camera-switch" disabled>Сменить камеру</button><button type="button" id="camera-listen" aria-pressed="false" disabled>Включить микрофон</button></div>
+<label class="auto-view"><input type="checkbox" id="auto-view"> Разрешить ИИ самому менять камеру</label>
+<form id="camera-form"><label for="camera-text" class="visually-hidden">Введи вопрос</label><input id="camera-text" autocomplete="off" type="text" placeholder="Например: что ты видишь?" maxlength="600" required disabled><button id="camera-send" type="submit" disabled>Спросить</button></form>
+<details class="camera-notice"><summary>Как работает наблюдение</summary><p>Пока страница открыта на экране, включённый микрофон слушает непрерывно. Звук остаётся на устройстве. Включение микрофона не означает отправку всего разговора: для вопроса начни с «Слушай» или скажи «Что ты видишь?». Камеру можно переключить прямой командой. При первом запуске распознавания загружается около 50 МБ.</p><p>Во время наблюдения на сервер отправляются отдельные кадры примерно раз в полминуты и по запросу. Видео не транслируется. Не направляй камеру на личные данные и не снимай других без их согласия. Если уйти со страницы или заблокировать телефон, наблюдение остановится.</p></details>
 <noscript>Для камеры и разговора нужно включить JavaScript.</noscript>
-</section>
-</main></body></html>
+</section></main></body></html>
