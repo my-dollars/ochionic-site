@@ -20,3 +20,13 @@
 @media (max-width:719px){#surface .hero{padding-bottom:144px}}
 
 @media (max-width:719px){main .wrap{width:min(1160px,100% - 64px)}#surface .hero{padding-bottom:154px}}
+
+/* Layout stays fixed; only individual non-interactive glyphs move. */
+.world-glyph{position:relative}.world-word{white-space:nowrap;overflow-wrap:normal}.world-glyph.fracture-slot{box-shadow:inset 0 -1px #7ae8ba65}
+.world-actors .world-speech::after{content:none}.world-tails{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}.world-tails path{fill:#8cdbb2;stroke:#8cdbb2;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.world-actors .world-speech{z-index:3;overflow-wrap:anywhere;width:max-content;max-width:min(208px,61vw)}
+.world-actors .world-speech[data-kind=aside]{max-width:min(150px,38vw);min-height:0;padding:4px 6px;font-size:10px;font-weight:550;line-height:1.28;color:#cce6e0;border-color:#597e78;background:#172624}.world-actors .world-bot{transition:opacity .2s ease}.world-actors .world-bot.by-control{opacity:.22}.world-bot[data-job=sleep] .footstep,.world-bot[data-mood=sleep] .footstep{animation:none}.world-bot[data-mood=sleep] svg{animation:bot-doze 1.65s ease-in-out infinite;transform-origin:50% 80%}.world-bot[data-mood=heart]{color:#ffb1be}.world-mood{position:absolute;top:0;left:0;z-index:1;pointer-events:none;font:700 13px/1 system-ui,sans-serif;color:#c8f7db;text-shadow:0 1px 5px #07110a}.world-mood[data-kind=heart]{color:#ffabba}.world-mood[data-kind=sleep]{color:#a9c5e1;font:700 11px/1 system-ui,sans-serif;letter-spacing:-.08em}.world-mood[data-kind=surprised]{color:#ffe1a0}@keyframes bot-doze{50%{transform:translateY(2px) scaleY(.86)}}
+@media (prefers-reduced-motion:reduce){.world-mood,.world-tails{display:none}.world-bot[data-mood=sleep] svg{animation:none}}
+
+#surface .hero{padding-bottom:202px}@media (max-width:719px){main > .hero,main > section:first-of-type:not(#surface) .hero{padding-bottom:155px}}
+
+@media (max-width:920px){#surface .hero,main > .hero,main > section:first-of-type:not(#surface) .hero{padding-bottom:231px}}.world-word.long{white-space:normal;overflow-wrap:anywhere}.world-bot.in-text svg{filter:drop-shadow(0 0 2px #04110b);opacity:.88}
