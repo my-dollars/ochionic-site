@@ -1,173 +1,205 @@
 (() => {
   'use strict';
-  const $=id=>document.getElementById(id);
-  const video=$('viewfinder'), start=$('camera-start'), log=$('camera-log'), status=$('camera-status'), session=$('session'), flip=$('camera-switch'), mic=$('camera-listen'), auto=$('auto-view'), input=$('camera-text'), send=$('camera-send');
-  const cameraIndicator=$('camera-mode'), micIndicator=$('mic-mode'), network=$('network-mode'), media=navigator.mediaDevices, Audio=window.AudioContext||window.webkitAudioContext;
+  const $=id=>document.getElementById(id), scene=$('scene'), entry=$('entry'), intro=$('intro'), overlay=$('overlay'), state=$('mode'), caption=$('caption'), video=$('viewfinder');
+  const media=navigator.mediaDevices, Audio=window.AudioContext||window.webkitAudioContext;
   const endpoint='https://ochionic-agents.vercel.app/camera/ask';
-  const capable=!!media?.getUserMedia, speechCapable=capable&&!!Audio&&!!window.AudioWorkletNode&&!!window.OmiaRecognition;
-  const stop=s=>s?.getTracks().forEach(t=>t.stop()), say=t=>status.textContent=t;
-  const now=()=>Date.now();
-  let active=false, stream=null, facing=null, devices=0, switching=false, cameraRev=0, listening=null, request=null, nextTimer=0, nextAt=0, autoAt=0, autoUsed=false, screenLock=null, lastSpeech='', speechAt=0, observation=null, pendingVoice=null;
-  function chip(el,text,on){el.textContent=text;el.dataset.on=String(on);}
-  function refresh(){
-    start.hidden=!!stream;session.disabled=!capable;session.textContent=active?'Остановить наблюдение':'Начать наблюдение';
-    flip.disabled=!active||!stream||switching||devices<2; auto.disabled=!capable||(active&&devices<2);
-    mic.disabled=!speechCapable;mic.textContent=listening?'Выключить микрофон':'Включить микрофон';mic.setAttribute('aria-pressed',String(!!listening));
-    chip(cameraIndicator,switching?'Переключаю камеру…':!stream?'Камера выкл.':facing==='environment'?'Задняя камера':facing==='user'?'Фронтальная камера':'Камера вкл.',!!stream);
-    chip(micIndicator,listening?.paused?'Микрофон приостановлен':listening?.ready?'Микрофон слушает':listening?'Подключаю микрофон…':'Микрофон выкл.',!!listening?.ready&&!listening.paused);
-    chip(network,request?.frame?'Отправлен кадр · анализ':active&&stream?'Кадры отправляются периодически':'Кадры не отправляются',!!request?.frame||!!(active&&stream));
-    input.disabled=false;send.disabled=!!request||switching;
+  const say=t=>caption.textContent=t, tm=()=>Date.now(), stop=s=>s?.getTracks().forEach(t=>t.stop());
+  const alive=s=>current===s&&!document.hidden;
+  const mayAsk=p=>/(?:видишь|посмотри|взгляни|покажи|в кадре|в кадр|перед камерой|на камере|что за|это за|какого цвета|что у меня в рук|что вокруг|что перед нами|надпис[ьи]|прочита[йть]|что написано|распознай)/iu.test(p);
+  let current=null;
+  const commandGrammar=JSON.stringify(['смени камеру','поменяй камеру','переверни камеру','переключи камеру','включи фронтальную камеру','включи переднюю камеру','включи заднюю камеру','заднюю камеру','переднюю камеру','фронтальную камеру','что ты видишь','что видишь','выключи камеру','остановись','[unk]']);
+  function update(s){
+    const live=alive(s)&&!!s;
+    entry.hidden=live;overlay.hidden=!live;
+    scene.dataset.state=live?'live':'idle';scene.dataset.camera=s?.sending?'send':'';scene.dataset.voice=s?.speaking?'speaking':'';
+    scene.setAttribute('aria-label',live?'Остановить помощницу Omia касанием':'Включить помощницу Omia касанием');
+    if(!live)return;
+    const voice=s.speaking?'Говорю':s.mic?s.muted?'Микрофон на паузе':'Слушаю':s.micError?'Микрофон недоступен':'Включаю микрофон';
+    const cam=s.sending?'Кадр отправлен':s.switching?'Меняю ракурс':s.cameraMuted?'Камера на паузе':s.stream?(s.facing==='user'?'Фронтальная камера':'Задняя камера'):'Камера выключена';
+    state.textContent=`${voice} · ${cam}`;
   }
-  function bubble(kind,text){
-    let el=kind==='observation'&&observation;
-    if(!el){el=document.createElement('p');el.className='camera-reply';el.dataset.from=kind;}
-    const title=document.createElement('b');title.textContent=kind==='user'?'Ты':kind==='observation'?'Что вижу':kind==='error'?'Система':'OCHIONIC';el.replaceChildren(title,document.createTextNode(text));
-    log.append(el);if(kind==='observation')observation=el;while(log.children.length>12)log.firstElementChild.remove();log.scrollTop=log.scrollHeight;
-  }
-  function detach(){stop(stream);stream=null;facing=null;video.hidden=true;video.srcObject=null;}
-  const config=(f,exact)=>({audio:false,video:{facingMode:{[exact?'exact':'ideal']:f},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:18,max:30}}});
-  async function camera(wanted, first=false, reason='user'){
-    if(!active||!capable||switching||document.hidden)return false;
-    const rev=++cameraRev, previous=facing, previousId=stream?.getVideoTracks()[0]?.getSettings().deviceId;
-    switching=true;detach();refresh();
-    if(reason==='auto')say('Не удалось хорошо разглядеть кадр. Пробую другую камеру…');
-    else say(first?'Открываю заднюю камеру…':'Переключаю камеру…');
-    function attach(got, assumed){
-      if(!active||cameraRev!==rev||document.hidden){stop(got);return false;}
-      const track=got.getVideoTracks()[0];if(!track){stop(got);throw Error('missing video');}
-      stream=got;facing=track.getSettings().facingMode||assumed||null;
-      track.addEventListener('ended',()=>{if(stream!==got)return;detach();refresh();say('Камера отключилась. Можно продолжить текстом.');},{once:true});
-      video.dataset.facing=facing||'';video.srcObject=got;video.hidden=false;void video.play().catch(()=>{});return true;
-    }
-    let got=null, assumed=wanted;
+  function unplug(s){stop(s.stream);s.stream=null;s.cameraMuted=false;if(current&&current!==s)return;video.srcObject=null;video.hidden=true;}
+  async function camera(s,facing,reason){
+    if(!alive(s)||s.switching)return false;
+    const prev=s.facing, old=s.stream?.getVideoTracks()[0]?.getSettings().deviceId;
+    s.switching=true;unplug(s);update(s);
+    const facingConfig={audio:false,video:{facingMode:{exact:facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:16,max:30}}};
+    const byId=id=>({audio:false,video:{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}});
+    const attach=(stream,direction)=>{
+      if(!alive(s)){stop(stream);return false;}const t=stream.getVideoTracks()[0];if(!t){stop(stream);return false;}
+      s.stream=stream;s.facing=t.getSettings().facingMode||direction;
+      t.addEventListener('ended',()=>{if(alive(s)&&s.stream===stream){unplug(s);update(s);}});
+      t.addEventListener('mute',()=>{if(alive(s)&&s.stream===stream){s.cameraMuted=true;update(s);}});t.addEventListener('unmute',()=>{if(alive(s)&&s.stream===stream){s.cameraMuted=false;update(s);}});
+      video.dataset.facing=s.facing;video.hidden=false;video.srcObject=stream;void video.play().catch(()=>{});return true;
+    };
     try{
-      try{got=await media.getUserMedia(config(wanted,true));}catch(e){
-        if(!['OverconstrainedError','NotFoundError'].includes(e.name))throw e;
-        if(first){
-          const list=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput');
-          const rear=list.find(d=>/back|rear|environment|задн|основн/iu.test(d.label));
-          if(rear?.deviceId)got=await media.getUserMedia({video:{deviceId:{exact:rear.deviceId}},audio:false});
-          // On devices that cannot identify a rear camera, leave video off instead of starting on the visitor.
-          else throw e;
-        }else{
-          const cs=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId&&d.deviceId!==previousId);
-          const named=cs.find(d=>(wanted==='environment'?/back|rear|environment|задн|основн/iu:/front|user|фронт|передн/iu).test(d.label));
-          const alt=named||(cs.length===1?cs[0]:null);if(!alt)throw e;
-          got=await media.getUserMedia({audio:false,video:{deviceId:{exact:alt.deviceId},width:{ideal:1280},height:{ideal:720}}});
-        }
+      let src;
+      try{src=await media.getUserMedia(facingConfig);}catch(e){
+        if(!alive(s)||!['NotFoundError','OverconstrainedError'].includes(e.name))throw e;
+        const list=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId&&d.deviceId!==old);
+        const pattern=facing==='user'?/front|user|передн|фронт/iu:/back|rear|environment|задн|основн/iu;
+        const dev=list.find(d=>pattern.test(d.label))||(old&&list.length===1?list[0]:null);if(!dev||!alive(s))throw e;
+        src=await media.getUserMedia(byId(dev.deviceId));
       }
-      if(!attach(got,assumed))return false;
-      try{devices=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput').length||1;}catch{devices=1;}
-      if(rev!==cameraRev||!active)return false;
-      say(reason==='auto'?'ИИ сменил ракурс. Проверяю новый кадр.':'Камера включена.');
-      return true;
+      if(!attach(src,facing))return false;
+      try{s.devices=(await media.enumerateDevices()).filter(d=>d.kind==='videoinput').length||1;}catch{s.devices=1;}
+      s.shot=null;s.opened=tm();return true;
     }catch(e){
-      if(rev!==cameraRev||!active)return false;
-      if(previousId){try{const old=await media.getUserMedia({audio:false,video:{deviceId:{exact:previousId}}});attach(old,previous);}catch{}}
-      say(e.name==='NotAllowedError'?'Нет разрешения на камеру. Текстовый ввод доступен.':first?'Задняя камера недоступна или её нельзя определить. Можно включить фронтальную командой.':'Другая камера недоступна.');
+      if(!alive(s))return false;
+      if(old){try{attach(await media.getUserMedia(byId(old)),prev);}catch{}}
+      if(alive(s)&&reason==='start')say(e.name==='NotAllowedError'?'Нет разрешения на камеру.':'Задняя камера недоступна.');
       return false;
-    }finally{if(rev===cameraRev){switching=false;refresh();if(pendingVoice&&!request){const voice=pendingVoice;pendingVoice=null;setTimeout(()=>{if(active)void ask(voice);},450);}else if(stream?.active)schedule(400);}}
+    }finally{if(alive(s)){s.switching=false;update(s);}}
   }
-  function sample(){
-    if(!stream||video.readyState<2||!video.videoWidth)return null;
-    const c=document.createElement('canvas'),scale=Math.min(1,768/Math.max(video.videoWidth,video.videoHeight));c.width=Math.round(video.videoWidth*scale);c.height=Math.round(video.videoHeight*scale);c.getContext('2d').drawImage(video,0,0,c.width,c.height);
-    const image=c.toDataURL('image/jpeg',.72).split(',')[1];return image&&image.length<440000?image:null;
+  async function frame(s){
+    if(!s.stream||s.cameraMuted)return null;
+    for(let i=0;i<15&&video.readyState<2&&alive(s);i++)await new Promise(r=>setTimeout(r,110));
+    if(!alive(s)||video.readyState<2||!video.videoWidth)return null;
+    const c=document.createElement('canvas'),scale=Math.min(1,768/Math.max(video.videoWidth,video.videoHeight));c.width=Math.round(video.videoWidth*scale);c.height=Math.round(video.videoHeight*scale);
+    c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+    const pic=c.toDataURL('image/jpeg',.72).split(',')[1];return pic&&pic.length<440000?pic:null;
   }
-  function schedule(delay){clearTimeout(nextTimer);if(!active||!stream||document.hidden)return;nextTimer=setTimeout(()=>void observe(),Math.max(delay,nextAt-now(),0));}
-  async function observe(){
-    if(!active||!stream||document.hidden)return;
-    if(request||switching||video.readyState<2){schedule(1300);return;}
-    await ask('Опиши текущий кадр.',true);
-  }
-  async function ask(raw,observeMode=false){
-    if(request||switching||document.hidden)return;
-    const text=raw.trim().slice(0,600);if(!text)return;
-    let frame=null;if(stream){try{frame=sample();}catch{}if(!frame){if(observeMode)schedule(1600);else say('Кадр пока не готов.');return;}}
-    const controller=new AbortController(), sentCamera=cameraRev;
-    request={controller,frame:!!frame,observeMode};const deadline=setTimeout(()=>controller.abort(new DOMException('Ответ занял слишком много времени.','TimeoutError')),33000);
-    if(frame)nextAt=now()+30000;
-    if(!observeMode){input.value='';bubble('user',text);say(frame?'Отправляю вопрос и кадр…':'Отправляю текстовый вопрос…');}
-    refresh();let other=false;
+  async function reply(s,text,mode,picture=null){
+    if(!alive(s)||s.request)return null;
+    const controller=new AbortController();s.request=controller;s.sending=!!picture;
+    if(picture)s.lastFrame=tm();update(s);
+    const timer=setTimeout(()=>controller.abort(),30000);
     try{
-      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,frame,mode:observeMode?'observe':'ask'}),signal:controller.signal,credentials:'omit',cache:'no-store'});
-      if(!response.ok){if(response.status===429){nextAt=now()+45000;throw Error('Сервер просит сделать паузу.');}throw Error(observeMode?'Кадр пока не удалось проанализировать.':'Ответ сейчас недоступен.');}
-      const result=await response.json();if(typeof result.answer!=='string'||!result.answer.trim()||!!result.used_frame!==!!frame)throw Error('Сервер вернул неполный ответ.');
-      if(document.hidden||((observeMode||frame)&&(!active||sentCamera!==cameraRev)))return;
-      bubble(observeMode?'observation':'assistant',result.answer);
-      say(frame?'Текст относится к последнему отправленному кадру.':'Текстовый ответ без изображения.');
-      other=observeMode&&result.other_view===true&&auto.checked&&!autoUsed&&devices>1&&now()>=autoAt&&!!facing;
-    }catch(e){if(!document.hidden&&(active||!frame)&&(!controller.signal.aborted||controller.signal.reason?.name==='TimeoutError')){if(!observeMode)bubble('error',e instanceof TypeError?'Не удалось подключиться к серверу.':e.message);say(observeMode?'Анализ временно недоступен. Повторю автоматически.':e.message);}}
-    finally{clearTimeout(deadline);if(request?.controller===controller)request=null;refresh();if(active)schedule(900);}
-    if(pendingVoice&&!request&&!switching){const voice=pendingVoice;pendingVoice=null;void ask(voice);return;}
-    if(other&&active&&auto.checked&&sentCamera===cameraRev){autoUsed=true;autoAt=now()+120000;void camera(facing==='user'?'environment':'user',false,'auto');}
+      const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,600),frame:picture,mode}),credentials:'omit',cache:'no-store',signal:controller.signal});
+      if(r.status===429)s.cool=tm()+45000;
+      if(!r.ok||!alive(s))return null;
+      const p=await r.json();return typeof p.answer==='string'&&p.answer.trim()&&!!p.used_frame===!!picture?p:null;
+    }catch{return null;}finally{clearTimeout(timer);if(s.request===controller)s.request=null;s.sending=false;if(alive(s))update(s);}
   }
-  function command(raw){
-    const text=raw.toLowerCase().replace(/ё/g,'е').replace(/[^а-я\s]/g,' ').replace(/\s+/g,' ').trim().replace(/^(слушай|омия|охионик) /u,'');
-    const swap=/^(?:(?:пожалуйста )?(?:смени|поменяй|переключи|переверни) камеру|другая камера)(?: пожалуйста)?$/u.test(text);
-    const directed=/^(?:(?:пожалуйста )?(?:включи|переключи(?:сь)? на|покажи) )?(?:(?:фронтальную|переднюю|заднюю|основную) камеру|фронтальная камера|задняя камера|передняя камера)(?: пожалуйста)?$/u.test(text);
-    if(!swap&&!directed)return false;
-    if(!active){say('Сначала нажми «Начать наблюдение».');return true;}
-    const wanted=swap?(facing==='environment'?'user':'environment'):(/задн|основн/u.test(text)?'environment':'user');
-    if(stream&&facing===wanted){say('Эта камера уже включена.');return true;}
-    if(stream&&devices<2){say('На этом устройстве доступна только одна камера.');return true;}
-    autoUsed=false;autoAt=now()+60000;void camera(wanted);return true;
+  function speak(s,text){
+    if(!alive(s)||!text)return;
+    // Pin preference to recognized local female voices; never send response text to a remote speech service.
+    const local=window.speechSynthesis?.getVoices().find(v=>v.localService&&/^ru\b/i.test(v.lang)&&/milena|katya|katerina|irina|svetlana|daria|tatyana|female|мила|милен|кат(я|ер)|ирин|светлан|дарь|тат(ь|я)|женск/iu.test(v.name));
+    const id=++s.voiceRevision;s.speaking=true;update(s);
+    let timer=setTimeout(endVoice,16000);
+    function endVoice(){clearTimeout(timer);if(!alive(s)||s.voiceRevision!==id)return;s.speaking=false;s.ignoreUntil=tm()+420;update(s);}
+    function fallback(){
+      if(!alive(s)||s.voiceRevision!==id||!s.speaking||!s.audio)return endVoice();
+      try{
+        s.worker??=new Worker('/camera-voice.js?v=4');
+        s.worker.onerror=()=>endVoice();
+        s.worker.onmessage=async({data})=>{
+          if(data.id!==id||!alive(s)||s.voiceRevision!==id||!s.speaking)return;
+          if(data.error||!data.samples?.length){endVoice();return;}
+          try{
+            await s.audio.resume();if(!alive(s)||s.voiceRevision!==id||!s.speaking)return;
+            const b=s.audio.createBuffer(1,data.samples.length,data.sampleRate), ch=b.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=data.samples[i]/32768;
+            const source=s.audio.createBufferSource(), gain=s.audio.createGain();gain.gain.value=.85;source.buffer=b;source.connect(gain).connect(s.audio.destination);
+            s.source=source;source.onended=endVoice;source.start();clearTimeout(timer);timer=setTimeout(endVoice,1000+b.duration*1000);
+          }catch{endVoice();}
+        };s.worker.postMessage({id,text:text.slice(0,470)});
+      }catch{endVoice();}
+    }
+    if(local&&window.SpeechSynthesisUtterance){
+      try{const u=new SpeechSynthesisUtterance(text.slice(0,470));u.voice=local;u.lang='ru-RU';u.rate=.97;u.onend=endVoice;u.onerror=fallback;s.utter=u;window.speechSynthesis.speak(u);}catch{fallback();}
+    }else fallback();
   }
-  const commandGrammar=JSON.stringify(['смени камеру','поменяй камеру','переключи камеру','переверни камеру','включи заднюю камеру','включи переднюю камеру','включи фронтальную камеру','задняя камера','передняя камера','фронтальная камера','заднюю камеру','переднюю камеру','фронтальную камеру','что ты видишь','что видишь','[unk]']);
-  function handleSpeech(raw){
-    const text=raw.trim().replace(/\s+/g,' ');if(!text||document.hidden)return;
-    if(text===lastSpeech&&now()-speechAt<3500)return;lastSpeech=text;speechAt=now();
-    if(/^(?:смени|поменяй|переключи|переверни) камеру$|^(?:включи )?(?:задн|передн|фронтальн)/iu.test(text))return; // handled by the dedicated command recognizer
-    if(/^(останови наблюдение|выключи наблюдение|выключи камеру)$/iu.test(text)){end('Наблюдение остановлено голосом.');return;}
-    if(/^(выключи микрофон|молчи)$/iu.test(text)){closeMic('Микрофон выключен голосом.');return;}
-    const addressed=text.match(/^(?:слушай|омия|охионик)[ ,]+(.+)$/iu), direct=/^что (?:ты |сейчас )?видишь(?: сейчас)?$/iu.test(text);
-    if(addressed||direct){if(request||switching){pendingVoice=(addressed?.[1]||text).slice(0,600);say('Вопрос в очереди. Отвечу после анализа кадра.');}else void ask(addressed?.[1]||text);}
+  function show(s,t,audible=false){if(!alive(s))return;say(t);if(audible)speak(s,t);}
+  function fingerprint(s){
+    if(!s.stream||s.cameraMuted||video.readyState<2)return null;
+    try{const c=document.createElement('canvas');c.width=12;c.height=8;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(video,0,0,12,8);return g.getImageData(0,0,12,8).data;}catch{return null;}
   }
-  function closeMic(message){
-    const l=listening;listening=null;if(l){try{l.rec?.remove();l.cmd?.remove();}catch{}stop(l.stream);try{l.node?.disconnect();}catch{}l.audio?.close().catch(()=>{});}if(message)say(message);refresh();
+  function changed(a,b){if(!b)return true;let delta=0;for(let i=0;i<a.length;i+=4)delta+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);return delta/(a.length*.75)>25;}
+  async function otherView(s,result){
+    if(!alive(s)||!result?.other_view||s.devices<2||tm()<s.turnAfter)return false;
+    s.turnAfter=tm()+90000;return camera(s,s.facing==='user'?'environment':'user','auto');
   }
-  async function openMic(){
-    if(!speechCapable||listening||document.hidden)return;
-    const l={ready:false,audio:null,stream:null,rec:null,node:null};listening=l;refresh();
+  async function notice(s){
+    if(!alive(s)||s.busy||s.speaking||s.pending||s.switching||tm()<s.cool||tm()-s.opened<1900||tm()-s.lastFrame<30000||tm()-s.interacted<7500)return;
+    const signature=fingerprint(s);if(!signature||!changed(signature,s.shot))return;
+    s.busy=true;
     try{
-      l.audio=new Audio();const resumed=l.audio.resume();resumed.catch(()=>{});
-      l.stream=await media.getUserMedia({video:false,audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-      if(l!==listening){stop(l.stream);return;}
-      const track=l.stream.getAudioTracks()[0];track.enabled=false;
-      track.addEventListener('mute',()=>{l.paused=true;refresh();});track.addEventListener('unmute',()=>{l.paused=false;refresh();});
-      track.addEventListener('ended',()=>{if(l===listening)closeMic('Микрофон отключился.');},{once:true});
-      const [model]=await Promise.all([window.OmiaRecognition.model((n,total)=>{if(l===listening)say(`Загружаю распознавание речи: ${n} из ${total}.`);}),l.audio.audioWorklet.addModule('/camera-audio.js?v=3'),resumed]);
-      if(l!==listening||document.hidden)return;
-      l.rec=new model.KaldiRecognizer(16000);
-      l.cmd=new model.KaldiRecognizer(16000,commandGrammar);l.cmd.setWords(true);
-      l.cmd.on('result',msg=>{if(l!==listening||document.hidden)return;
-        const r=msg.result, text=r?.text?.trim(), words=r?.result||[];
-        if(text&&!text.includes('[unk]')&&words.length>=2&&words.every(w=>w.conf>=0.66)&&now()-(l.lastCommandAt||0)>1000){
-          if(command(text))l.lastCommandAt=now();else if(/^что (?:ты )?видишь$/iu.test(text))handleSpeech(text);
-        }
-      });
-      l.rec.on('result',msg=>{if(l===listening)handleSpeech(msg.result?.text||'');});
-      l.rec.on('error',()=>{if(l===listening)closeMic('Распознавание прервалось. Включи микрофон снова или введи вопрос.');});
-      l.node=new AudioWorkletNode(l.audio,'camera-listening',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
-      l.node.port.onmessage=e=>{if(l===listening&&!document.hidden){l.rec.acceptWaveformFloat(e.data,16000);l.cmd.acceptWaveformFloat(e.data,16000);}};
-      const silent=l.audio.createGain();silent.gain.value=0;l.audio.createMediaStreamSource(l.stream).connect(l.node);l.node.connect(silent).connect(l.audio.destination);
-      track.enabled=true;l.ready=true;refresh();say('Слушаю. Скажи «Что ты видишь?» или «Смени камеру».');
-    }catch(e){if(l===listening)closeMic(e.name==='NotAllowedError'?'Доступ к микрофону не разрешён.':'Не удалось включить локальное распознавание.');}
+      const picture=await frame(s);if(!picture||!alive(s))return;
+      const result=await reply(s,'Опиши сцену.', 'observe',picture);if(!result||!alive(s))return;
+      s.shot=signature;if(!s.pending&&await otherView(s,result)){show(s,'Проверяю другой ракурс.');return;}
+      if(!s.pending)show(s,result.answer);
+    }finally{s.busy=false;drain(s);}
   }
-  function end(message){
-    active=false;pendingVoice=null;cameraRev++;switching=false;clearTimeout(nextTimer);request?.controller.abort();detach();closeMic();devices=0;auto.checked=false;screenLock?.release().catch(()=>{});screenLock=null;refresh();say(message);
+  async function drain(s){
+    if(!alive(s)||s.busy||s.speaking||s.switching||!s.pending)return;
+    s.busy=true;const item=s.pending;s.pending=null;s.interacted=tm();
+    try{
+      if(item.direction){
+        if(item.direction===s.facing&&s.stream){show(s,'Эта камера уже включена.',true);return;}
+        const ok=await camera(s,item.direction,'voice');if(!alive(s))return;
+        show(s,ok?(item.direction==='user'?'Включила фронтальную камеру.':'Включила заднюю камеру.'):'Не удалось переключить камеру.',true);return;
+      }
+      if(tm()<s.cool){show(s,'Сейчас нужно немного подождать.',true);return;}
+      const text=item.text;let picture=null, result=null;
+      if(mayAsk(text)){
+        if(!s.stream)await camera(s,'environment','assist');
+        picture=await frame(s);
+        if(!picture){show(s,'Не могу получить изображение с камеры.',true);return;}
+      }
+      result=await reply(s,text,'assist',picture);
+      if(!picture&&alive(s)&&(result?.look||(/(?:не могу (?:видеть|увидеть|рассмотреть|прочитать)|без (?:кадра|изображения))/iu.test(result?.answer||'')&&/(?:предмет|рядом|меня|перед|за спиной|что это|надпис)/iu.test(text)))){
+        if(!s.stream)await camera(s,'environment','assist');
+        picture=await frame(s);if(!picture){show(s,'Не могу получить изображение с камеры.',true);return;}
+        result=await reply(s,text,'assist',picture);
+      }
+      if(picture&&await otherView(s,result)){
+        const second=await frame(s);if(second&&alive(s))result=await reply(s,text,'assist',second)||result;
+      }
+      if(alive(s))show(s,result?.answer||'Сейчас не получилось ответить. Попробуй ещё раз.',true);
+    }finally{s.busy=false;drain(s);}
   }
-  async function begin(){
-    if(active)return;active=true;nextAt=0;autoUsed=false;autoAt=0;refresh();
-    const opening=camera('environment',true);void openMic();
-    try{const lock=await navigator.wakeLock?.request('screen');if(active&&!document.hidden)screenLock=lock;else if(lock)await lock.release();}catch{}
-    await opening;
+  function queue(s,item){s.pending=item;void drain(s);}
+  function heard(s,raw,limited=false){
+    if(!alive(s)||s.speaking||tm()<s.ignoreUntil)return;
+    let text=raw.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9\s]/giu,' ').replace(/\s+/g,' ').trim();if(!text)return;
+    const called=/^(?:эй )?(?:омия|омиа|omia|слушай)(?: |$)/u.test(text);text=text.replace(/^(?:эй )?(?:омия|омиа|omia|слушай)(?: |$)/u,'');
+    if(!text)return;
+    if(limited||called){
+      if(/^(?:остановись|выключи (?:камеру|микрофон|наблюдение))$/u.test(text)){end('Сеанс завершён. Коснись экрана, чтобы начать снова.');return;}
+      const swap=/^(?:смени|поменяй|переверни|переключи) камеру$/u.test(text);
+      if(swap||/^(?:включи )?(?:заднюю|переднюю|фронтальную) камеру$/u.test(text)){
+        if(tm()-s.commandAt<1600)return;s.commandAt=tm();queue(s,{direction:swap?(s.facing==='user'?'environment':'user'):/заднюю/u.test(text)?'environment':'user'});return;
+      }
+    }
+    if((limited&&/^что (?:ты )?видишь$/u.test(text))||(!limited&&called)){
+      if(s.lastText===text&&tm()-s.textAt<3600)return;s.lastText=text;s.textAt=tm();queue(s,{text});
+    }
   }
-  session.addEventListener('click',()=>active?end('Наблюдение остановлено. Камера и микрофон выключены.'):void begin());
-  flip.addEventListener('click',()=>command('смени камеру'));
-  mic.addEventListener('click',()=>listening?closeMic('Микрофон выключен.'):void openMic());
-  auto.addEventListener('change',()=>{autoUsed=false;autoAt=0;say(auto.checked?'ИИ может сменить ракурс, если кадр неразборчив.':'Автопереключение отключено.');});
-  $('camera-form').addEventListener('submit',e=>{e.preventDefault();if(command(input.value))input.value='';else void ask(input.value);});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(active||listening))end('Наблюдение остановлено: страница больше не на экране.');});
-  window.addEventListener('pagehide',()=>{if(active||listening)end('Наблюдение остановлено.');});
-  refresh();if(!capable)say('Браузер не предоставляет камеру или микрофон. Текстовый ввод доступен.');
+  async function listen(s){
+    if(!s.audio||!window.AudioWorkletNode||!window.OmiaRecognition){s.micError=true;update(s);return;}
+    try{
+      s.audioMic=await media.getUserMedia({video:false,audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
+      if(!alive(s)){stop(s.audioMic);return;}
+      const track=s.audioMic.getAudioTracks()[0];track.enabled=false;
+      track.addEventListener('ended',()=>{s.mic=false;s.micError=true;if(alive(s))update(s);});
+      track.addEventListener('mute',()=>{s.muted=true;if(alive(s))update(s);});track.addEventListener('unmute',()=>{s.muted=false;if(alive(s))update(s);});
+      const [m]=await Promise.all([window.OmiaRecognition.model((n,total)=>{if(alive(s)&&caption.textContent==='Подключаюсь…')state.textContent=`Готовлю голосовой ввод · ${n}/${total}`;}),s.audio.audioWorklet.addModule('/camera-audio.js?v=3')]);if(!alive(s))return;
+      s.rec=new m.KaldiRecognizer(16000);s.cmd=new m.KaldiRecognizer(16000,commandGrammar);s.cmd.setWords(true);
+      s.rec.on('result',msg=>heard(s,msg.result?.text||''));
+      s.cmd.on('result',msg=>{const r=msg.result;if(r?.text&&!r.text.includes('[unk]')&&r.result?.length&&r.result.every(w=>w.conf>=.65))heard(s,r.text,true);});
+      const node=new AudioWorkletNode(s.audio,'camera-listening',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]}), gain=s.audio.createGain();gain.gain.value=0;
+      s.node=node;node.port.onmessage=e=>{if(alive(s)&&!s.speaking&&tm()>=s.ignoreUntil){s.rec.acceptWaveformFloat(e.data,16000);s.cmd.acceptWaveformFloat(e.data,16000);}};
+      s.audio.createMediaStreamSource(s.audioMic).connect(node);node.connect(gain).connect(s.audio.destination);
+      track.enabled=true;s.mic=true;update(s);if(!caption.textContent||caption.textContent==='Подключаюсь…')say('Скажи «Что ты видишь?»');
+    }catch{if(alive(s)){stop(s.audioMic);s.micError=true;update(s);if(!s.stream)say('Нет доступа к микрофону. Коснись экрана, чтобы остановить.');}}
+  }
+  function end(text){
+    const s=current;current=null;if(s){clearInterval(s.timer);s.request?.abort();unplug(s);stop(s.audioMic);s.worker?.terminate();try{s.node?.disconnect();s.rec?.remove();s.cmd?.remove();s.source?.stop();}catch{}if(s.utter)window.speechSynthesis?.cancel();s.audio?.close().catch(()=>{});s.lock?.release().catch(()=>{});}
+    intro.textContent=text;update(null);
+  }
+  function session(){
+    if(current){end('Сеанс завершён. Коснись экрана, чтобы начать снова.');return;}
+    if(!media?.getUserMedia){intro.textContent='Браузер не предоставляет доступ к камере и микрофону.';return;}
+    const s={audio:null,facing:'environment',opened:tm(),lastFrame:0,turnAfter:0,ignoreUntil:0,interacted:tm()-6800,cool:0,voiceRevision:0,textAt:0,commandAt:0};current=s;
+    if(Audio)try{s.audio=new Audio();s.audio.resume().catch(()=>{});}catch{}
+    say('Подключаюсь…');update(s);
+    // Request camera and microphone only after the visitor starts this session.
+    const setup=camera(s,'environment','start');void listen(s);void setup;
+    s.timer=setInterval(()=>{if(alive(s)){if(s.pending)void drain(s);else void notice(s);}},1400);
+    if(navigator.wakeLock?.request)navigator.wakeLock.request('screen').then(lock=>{if(alive(s))s.lock=lock;else void lock.release().catch(()=>{});}).catch(()=>{});
+  }
+  scene.addEventListener('click',session);scene.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();session();}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&current)end('Сеанс на паузе. Коснись экрана, чтобы продолжить.');});
+  window.addEventListener('pagehide',()=>{if(current)end('Сеанс завершён. Коснись экрана, чтобы начать снова.');});
+  update(null);
 })();
