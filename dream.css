@@ -30,3 +30,6 @@
 #surface .hero{padding-bottom:202px}@media (max-width:719px){main > .hero,main > section:first-of-type:not(#surface) .hero{padding-bottom:155px}}
 
 @media (max-width:920px){#surface .hero,main > .hero,main > section:first-of-type:not(#surface) .hero{padding-bottom:181px}}.world-word.long{white-space:normal;overflow-wrap:anywhere}.world-bot.in-text svg{filter:drop-shadow(0 0 2px #04110b);opacity:.88}
+
+/* A shared reading position: the arrow changes speaker, not the box. */
+.world-actors .world-speech[data-kind=main]{height:92px;max-width:none;padding:10px 12px;font-size:14px;line-height:1.4;animation:none;transition:none}.world-actors .world-bot[data-job=meet] .footstep{animation:none}
