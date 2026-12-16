@@ -169,9 +169,11 @@
   function choose(q,now){
     q.tx=clamp(q.x+rand(-187,187),16,W-16);q.ty=clamp(q.y+rand(-190,190),19,H-19);q.next=now+rand(2400,4800);
   }
-  function openTear(x,y,first=false,white=false){
+  function openTear(x,y,first=false,white=false,tappedAgent=null){
     const now=performance.now();if(now-lastTear<22&&!first)return;lastTear=now;
-    holes.push({x:x-baseX,y:y-baseY,t:now,first,white,r:white?18:first?12:rand(8,13),bend:rand(-4,4)});
+    const hole={x:x-baseX,y:y-baseY,t:now,first,white,r:white?18:first?12:rand(8,13),bend:rand(-4,4)};
+    holes.push(hole);
+    if(white)for(const q of bots)if(!q.fall&&(q===tappedAgent||dist(q,hole)<=PULL_RADIUS))startFall(q,hole,now);
     if(holes.length>127)holes.shift();
   }
   function detachRepair(q){
@@ -381,7 +383,7 @@
     const g=gesture;if(!g||g.id!==e.pointerId)return;
     if(commit&&!low.matches&&!g.grabbed&&!g.moving&&Math.hypot(e.clientX-g.ox,e.clientY-g.oy)<=9&&performance.now()-g.t<(g.bot?G:480)){
       if(!g.bot){const hit=document.elementFromPoint(e.clientX,e.clientY);hitText(hit,e.clientX,e.clientY);}
-      openTear(e.clientX,e.clientY,true,true);
+      openTear(e.clientX,e.clientY,true,true,g.bot);
     }
     forget();startFrame();
   }
