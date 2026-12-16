@@ -1,0 +1,2 @@
+Vosk Browser 0.0.8 (https://github.com/ccoreilly/vosk-browser) and Russian language pack vosk-model-small-ru-0.22 (https://alphacephei.com/vosk/models), Apache License 2.0. The pack is split for delivery; no user speech is sent to these projects.
+The browser bundle was adapted by OCHIONIC for a stable local language-pack cache.
