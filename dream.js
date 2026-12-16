@@ -58,6 +58,17 @@
     q.speech.style.setProperty('--tail-h',`${tail}px`);
     return true;
   }
+  function mobileMeeting(available){
+    if(W>719||available.length<2)return null;
+    const left=clamp(W*.5,66,W-66),top=Math.max(68,viewTop-baseY+80),bottom=Math.min(H-27,viewBottom-baseY-38);
+    for(let y=bottom;y>=top;y-=8){
+      if(crosses(left-Math.min(99,W*.26),y-92,Math.min(198,W*.52),108))continue;
+      const [a,b]=[...available].sort((a,b)=>Math.hypot(a.x-left,a.y-y)-Math.hypot(b.x-left,b.y-y));
+      if(!awayFromText(left-30,y)||!awayFromText(left+30,y))continue;
+      return {a,b,key:a.i+'-'+b.i,x:left,y};
+    }
+    return null;
+  }
   function paintBot(q,now){const y=q.y+baseY,visible=y>=-80&&y<=innerHeight+85;q.el.hidden=!visible||!awayFromText(q.x,q.y)||q.fall&&now-q.fall>410;q.el.dataset.job=q.job;q.el.dataset.x=Math.round(q.x);q.el.dataset.y=Math.round(q.y);if(!q.el.hidden){const fade=q.fall?clamp(1-(now-q.fall)/410,0,1):1;q.el.style.transform=`translate(${q.x-11}px,${q.y-14}px) scale(${q.face*fade},${fade}) rotate(${q.fall?(1-fade)*152:0}deg)`;}
     const m=q.meet,dt=m?.started==null?-1:now-m.started,turn=dt<3500?0:1;
     const show=!q.el.hidden&&m&&dt>=0&&dt<7000&&dist(q,q===m.a?m.b:m.a)<125&&q.job==='meet'&&(turn===0?q===m.a:q===m.b)&&!panic&&!final&&!low.matches;
@@ -95,12 +106,13 @@
     if(conversation){const m=conversation,{a,b}=m,near=dist(a,b)<105;
       if(final||panic||low.matches||!visible.includes(a)||!visible.includes(b)||a.fix||b.fix||a.meet!==m||b.meet!==m||gesture?.bot===a||gesture?.bot===b||(m.started==null?now>m.deadline:!near||now-m.started>=7000)){
         if(a.meet===m)a.meet=null;if(b.meet===m)b.meet=null;conversation=null;nextTalk=now+3400;
-      }else if(m.started==null&&near&&now>=m.earliest){m.started=now;m.lines=conversationLines(talkIndex++);}
+      }else if(m.started==null&&near&&now>=m.earliest&&(!m.anchored||(Math.hypot(a.x-m.x+30,a.y-m.y)<11&&Math.hypot(b.x-m.x-30,b.y-m.y)<11))){m.started=now;m.lines=conversationLines(talkIndex++);}
     }
     if(!conversation&&!final&&!panic&&now>nextTalk&&!low.matches){nextTalk=now+1400;
       const available=visible.filter(q=>!q.fix&&q!==gesture?.bot&&q.y+baseY>=Math.max(80,viewTop+25)&&q.y+baseY<innerHeight-35&&awayFromText(q.x,q.y));let best=Infinity,chosen=null;
       for(let i=0;i<available.length-1;i++)for(let j=i+1;j<available.length;j++){const a=available[i],b=available[j],d=dist(a,b),key=a.i+'-'+b.i,score=d+(key===lastPair?170:0);if(d<300&&score<best&&awayFromText((a.x+b.x)/2-30,(a.y+b.y)/2)&&awayFromText((a.x+b.x)/2+30,(a.y+b.y)/2)){best=score;chosen={a,b,key};}}
-      if(chosen){const {a,b,key}=chosen,x=clamp((a.x+b.x)/2,42,W-42),y=clamp((a.y+b.y)/2,30,H-30);lastPair=key;conversation={a,b,x,y,earliest:now+650,deadline:now+4400,started:null,lines:null};a.meet=b.meet=conversation;}
+      const anchored=mobileMeeting(available);if(anchored)chosen=anchored;
+      if(chosen){const {a,b,key}=chosen,x=chosen.x??clamp((a.x+b.x)/2,42,W-42),y=chosen.y??clamp((a.y+b.y)/2,30,H-30);lastPair=key;conversation={a,b,x,y,anchored:!!anchored,earliest:now+650,deadline:now+(anchored?7500:4400),started:null,lines:null};a.meet=b.meet=conversation;}
     }
     for(const q of bots){if(low.matches){paintBot(q,now);continue;}if(q.fall){if(now-q.fall>1300){q.x=rand(25,W-25);q.y=clamp(-baseY+innerHeight*rand(.12,.85),26,H-23);q.vx=q.vy=0;q.fall=0;q.next=0;}else{paintBot(q,now);continue;}}if(gesture?.bot===q&&!gesture.moving){if(gesture.grabbed){q.x=clamp(gesture.x-baseX,13,W-13);q.y=clamp(gesture.y-baseY-12,16,H-16);q.job='held';}paintBot(q,now);continue;}
       if(q.next<now||Math.hypot(q.x-q.tx,q.y-q.ty)<9)choose(q,now);let x=q.tx,y=q.ty,power=51,job='roam';const f=q.fix;if(f){x=f.start?f.homeX:f.landX;y=f.start?f.homeY+16:f.landY+13;job=f.start?'carry':'repair';power=f.start?87:124;if(!f.start&&Math.hypot(q.x-x,q.y-y)<17){f.start=now;}if(f.start&&now-f.start>230&&Math.hypot(q.x-x,q.y-y)<13&&!f.place)f.place=now;}

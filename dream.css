@@ -16,3 +16,5 @@
 
 /* Keep the pointer on the speaker even when the bubble shifts sideways. */
 .world-actors .world-speech:after{left:var(--tail-x,50%);top:100%;bottom:auto;width:8px;height:var(--tail-h,8px);transform:translateX(-50%);border:0;background:#85d7ac;clip-path:polygon(43% 0,57% 0,57% calc(100% - 5px),100% calc(100% - 5px),50% 100%,0 calc(100% - 5px),43% calc(100% - 5px))}
+
+@media (max-width:719px){#surface .hero{padding-bottom:144px}}
