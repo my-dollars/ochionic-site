@@ -5,7 +5,7 @@
 <meta name="description" content="Эксперимент OCHIONIC: собеседник отвечает текстом на вопросы о том, что попало в кадр.">
 <meta name="theme-color" content="#0b100e"><meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/ochionic-icon.svg"><link rel="stylesheet" href="/ochionic.css?v=610c4aa"><link rel="stylesheet" href="/camera.css?v=1">
-<script defer src="/omia/recognizer.js?v=2"></script><script defer src="/camera.js?v=1"></script>
+<script defer src="/omia/recognizer.js?v=2"></script><script defer src="/camera.js?v=2"></script>
 </head><body class="camera-app">
 <main class="camera-stage" id="main">
 <video id="viewfinder" autoplay muted playsinline aria-label="Изображение с камеры" hidden></video>
@@ -22,7 +22,7 @@
 </div>
 <p id="camera-status" class="camera-status" role="status">Камера и микрофон включаются только по твоей команде.</p>
 <form id="camera-form"><label for="camera-text" class="visually-hidden">Введи вопрос</label><input id="camera-text" autocomplete="off" type="text" placeholder="Что ты видишь?" maxlength="600" required disabled><button id="camera-send" type="submit" disabled>Спросить</button></form>
-<details class="camera-notice"><summary>Что передаётся на сервер</summary><p>Когда камера включена, к вопросу прикладывается один кадр. Видео не транслируется. Речь распознаётся на устройстве; отправляется только текст. При первом запуске микрофона нужно загрузить около 50 МБ. Не показывай личные данные и не снимай других без их согласия.</p></details>
+<details class="camera-notice"><summary>Что передаётся на сервер</summary><p>Когда камера включена, к вопросу прикладывается один кадр. Видео не транслируется. Речь распознаётся на устройстве; отправляется только текст. При первом запуске микрофона нужно загрузить около 50 МБ. Чтобы переключить камеру, введи или произнеси «Смени камеру» и нажми «Спросить». Не показывай личные данные и не снимай других без их согласия.</p></details>
 <noscript>Для камеры и разговора нужно включить JavaScript.</noscript>
 </section>
 </main></body></html>

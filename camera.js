@@ -80,7 +80,19 @@
     }catch(e){if(!document.hidden){const msg=e.name==='AbortError'?'Ответ занял слишком много времени.':e instanceof TypeError?'Не удалось подключиться к серверу.':e.message;bubble('error',msg);say(msg);}}
     finally{clearTimeout(limit);if(request===controller)request=null;busy=false;controls();}
   }
-  form.addEventListener('submit',e=>{e.preventDefault();if(!record)void ask(input.value);else say('Сначала закончи запись.');});
+  function cameraCommand(raw){
+    const text=raw.toLowerCase().replace(/[.!?]+$/u,'').trim();
+    const swap=/^(?:смени|поменяй|переключи) камеру$/u.test(text);
+    const explicit=/^(?:включи|переключи(?:сь)? на|покажи) (?:фронтальную|переднюю|заднюю|основную) камеру$/u.test(text);
+    if(!swap&&!explicit)return false;
+    if(!media?.getUserMedia){say('Камера недоступна на этом устройстве.');return true;}
+    if(cameraPending)return true;
+    const wanted=swap?(facing==='user'?'environment':'user'):(/заднюю|основную/u.test(text)?'environment':'user');
+    if(stream&&wanted===facing){say('Эта камера уже включена.');return true;}
+    if(stream&&deviceCount===1){say('На этом устройстве доступна только одна камера.');return true;}
+    void camera(wanted,!!stream);return true;
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();if(record){say('Сначала закончи запись.');return;}if(cameraCommand(input.value)){input.value='';return;}void ask(input.value);});
   function closeRecord(r){clearTimeout(r.limit);stop(r.stream);r.node?.disconnect();r.ctx?.close().catch(()=>{});if(record===r)record=null;mic.setAttribute('aria-pressed','false');mic.textContent='Микрофон';}
   async function transcribe(r){
     if(record!==r||r.processed)return;r.processed=true;
