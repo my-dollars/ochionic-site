@@ -260,14 +260,19 @@
         if(a.meet===m)a.meet=null;if(b.meet===m)b.meet=null;
         if(started)previousSpeakers=new Set([a.i,b.i]);conversation=null;nextTalk=now+(started?1450:650);
       }else if(!started&&inView&&now>=m.earliest&&Math.hypot(a.x-m.x+30,a.y-m.y)<12&&Math.hypot(b.x-m.x-30,b.y-m.y)<12&&clearReadingSpot(m.x,m.y)){
-        m.started=now;readingSpot={x:m.x,y:m.y};const pair=conversationLines();m.lines=pair.lines;m.source=pair.source;
-        a.vx=a.vy=b.vx=b.vy=0;a.spoken=(a.spoken||0)+1;b.spoken=(b.spoken||0)+1;pairUse.set(m.key,(pairUse.get(m.key)||0)+1);
+        const pair=conversationLines();
+        if(!pair){a.meet=b.meet=null;conversation=null;nextTalk=now+8000;}
+        else{m.started=now;readingSpot={x:m.x,y:m.y};m.lines=pair.lines;m.source=pair.source;
+          a.vx=a.vy=b.vx=b.vy=0;a.spoken=(a.spoken||0)+1;b.spoken=(b.spoken||0)+1;pairUse.set(m.key,(pairUse.get(m.key)||0)+1);}
+      
       }
     }
     if(!conversation&&!final&&!panic&&!gesture&&now>nextTalk&&now-scrollAt>550&&!low.matches){
-      nextTalk=now+1200;
-      const available=bots.filter(q=>!previousSpeakers.has(q.i)&&!q.fix&&!q.fall&&q.y+baseY>=viewTop-160&&q.y+baseY<innerHeight+170),chosen=findMeeting(available);
-      if(chosen){const {a,b,key,x,y}=chosen;conversation={a,b,key,x,y,box:readingBox(x,y),earliest:now+460,deadline:now+11000,started:null,turn:0,read:0,lastVisible:null,awaySince:null,lines:null};a.meet=b.meet=conversation;}
+      syncLines();nextTalk=now+1200;
+      if(remote.length||localDeck.length){
+        const available=bots.filter(q=>!previousSpeakers.has(q.i)&&!q.fix&&!q.fall&&q.y+baseY>=viewTop-160&&q.y+baseY<innerHeight+170),chosen=findMeeting(available);
+        if(chosen){const {a,b,key,x,y}=chosen;conversation={a,b,key,x,y,box:readingBox(x,y),earliest:now+460,deadline:now+11000,started:null,turn:0,read:0,lastVisible:null,awaySince:null,lines:null};a.meet=b.meet=conversation;}
+      }
     }
     for(const q of bots){if(low.matches){paintBot(q,now);continue;}if(gesture?.bot===q&&!gesture.moving){if(gesture.grabbed){const x=clamp(gesture.x-baseX,16,W-16),y=clamp(gesture.y-baseY-12,19,H-19);q.x=x;q.y=y;q.job='held';}paintBot(q,now);continue;}
       if((q.fall||!panic)&&followHole(q,now)){paintBot(q,now);continue;}
@@ -308,30 +313,95 @@
     ["Как наука отличит красивую идею от работающей?", "Нужны проверяемый прогноз и сравнение с данными, а не только убедительный рассказ."],
     ["Что если ИИ найдёт вариант, который люди не рассматривали?", "Его стоит проверить, а не принимать лишь потому, что его предложил ИИ."],
     ["Что мы хотим сохранить для тех, кто будет жить после нас?", "Разнообразие жизни и возможность будущих поколений самим выбирать свой путь."],
-    ["Зачем обсуждать ещё не существующие формы разума?", "Чтобы понять, какие признаки были бы убедительными и когда надо пересмотреть вывод."]
+    ["Зачем обсуждать ещё не существующие формы разума?", "Чтобы понять, какие признаки были бы убедительными и когда надо пересмотреть вывод."],
+    ["Как проверить, видит ли ИИ засуху раньше человека?", "Сопоставим сигналы со спутников с замерами влажности почвы."],
+    ["Как узнать, где животным не хватает безопасных путей?", "Сверим карты дорог с наблюдениями за перемещениями животных."],
+    ["Может ли ИИ указать место, где лесу проще восстановиться?", "Это гипотеза. Сравним прогноз с тем, как приживаются саженцы."],
+    ["Как не перепутать сигнал загрязнения воды с ошибкой датчика?", "Возьмём пробы вручную и сравним с показаниями другого прибора."],
+    ["Как оценить, сколько энергии требует работа модели?", "Измерим расход на одну задачу и сравним с более простым способом."],
+    ["Что делать, если данные о природе есть только из крупных городов?", "Собрать наблюдения в других местах и заново проверить выводы."],
+    ["Может ли ИИ помочь найти утерянные научные знания?", "Попробуем искать связи между старыми статьями. Источники проверят люди."],
+    ["Что даст ИИ исследованию редких языков?", "Может помочь искать примеры. Значения слов уточним у носителей."],
+    ["Кто заметит, что совет ИИ неприменим в деревне?", "Те, кто там живёт. Их опыт нужно учитывать до внедрения."],
+    ["Как сделать прогноз паводка полезным для жителей?", "Проверим, вовремя ли люди получают предупреждение и знают, куда идти."],
+    ["Почему нужно слышать тех, кого модель не учла?", "Иначе успех в среднем может скрыть серьёзный вред для немногих."],
+    ["Как проверить объяснение модели, а не только её ответ?", "Изменим ключевое условие и посмотрим, меняется ли вывод ожидаемо."],
+    ["Что важнее в кризис: быстрое решение или уверенность в нём?", "Зависит от цены ошибки. Полезно знать, что ещё можно отменить."],
+    ["Может ли ИИ помочь оценить последствия разных мирных соглашений?", "Он может сравнить сценарии. Оценивать условия будут сами стороны."],
+    ["Кто должен иметь право оспорить решение с участием ИИ?", "Для нас важно, чтобы это мог сделать каждый, кого оно затрагивает."],
+    ["Можно ли доверять модели, если она успешна только на одном тесте?", "Нет. Сначала проверим её на других данных и в новых условиях."],
+    ["Зачем публиковать случаи, когда метод не сработал?", "Они показывают его границы и помогают другим не повторять ошибки."],
+    ["Что делать, если два прогноза о будущем противоречат друг другу?", "Сравнить исходные допущения и найти наблюдение, которое их различит."],
+    ["Когда нужно обходиться без ИИ?", "Например, когда простой способ работает не хуже и его легче проверить."],
+    ["Что важнее минимума ошибок в среднем?", "Знать, какие из ошибок обратимы, а какие причиняют серьёзный вред."],
+    ["Как не принять спокойный голос ИИ за признак понимания?", "Проверять его выводы, а не то, насколько убедительно они звучат."],
+    ["Достаточно ли памяти и внимания, чтобы назвать систему живой?", "Сначала нужно договориться о критериях. Одних аналогий мало."],
+    ["Может ли отбор образовательных материалов сузить кругозор?", "Проверим, встречают ли ученики разные объяснения и точки зрения."],
+    ["Что может потерять общество, если доверит ИИ всю рутинную работу?", "Часть навыков может ослабнуть. Это стоит проверить на практике."],
+    ["Как готовиться к редкому бедствию, если данных о нём мало?", "Сравнить несколько сценариев и начать с мер, полезных при любом из них."],
+    ["Что можно сделать, чтобы полезная модель не осталась у немногих?", "Сделать её доступной и проверить, кому ещё мешают язык, цена или связь."],
+    ["Как увидеть, что ИИ экономит время только одной стороне?", "Посчитаем, не переложилась ли часть работы на тех, кто проверяет решения."],
+    ["Зачем спрашивать, кого нет в данных для тренировки?", "Это помогает заметить пробелы до того, как они повлияют на реальных людей."],
+    ["Может ли наблюдение за одним островом объяснить судьбу всех видов?", "Нет. Сначала сравним условия на других островах и материках."],
+    ["Что исследовать раньше: самые вероятные угрозы или самые страшные?", "Сравнить и вероятность, и тяжесть последствий. Это разные величины."]
   ];
-  let linePending=null,lineUntil=0,remote=[],localIndex=Math.floor(rand(0,4)),recent=[];
+  const talkHistoryKey='ochionic:agent-dialogues:v1',talkHistoryLimit=1200;
+  let linePending=null,lineUntil=0,remote=[],talkHistory=[],historyRaw;
   const routeKey=()=>location.pathname==='/'?'home':location.pathname.includes('/omia')?'omia':location.pathname.includes('vision')?'vision':location.pathname.includes('company')?'company':'pages';
   const validLine=s=>typeof s==='string'&&s.length>=6&&s.length<=86&&/[а-яё]/i.test(s)&&!/[<>]/.test(s)&&!s.includes('://')&&!/андроид|подсказ(?:к|ок)/i.test(s);
-  const lineKey=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,'');
+  const cleanLine=s=>typeof s==='string'?s.replace(/^\s*(?:(?:вопрос|ответ|реплика|агент\s*[12])\s*[:—–]\s*)+/i,'').trim():'';
+  const normalizeLine=s=>cleanLine(s).normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();
+  const filler=new Set('можно могли могут могло может будем будут чтобы будет какие какой какие какую каким между собой только ли если для того когда этот этой этих такая какой как зачем что кто нас они это есть при чем без над или уже еще нами вам что-то'.split(' '));
+  function describeLine(s){
+    const normalized=normalizeLine(s),key=normalized.replace(/ /g,'');
+    const terms=new Set(normalized.split(' ').filter(w=>w.length>=3&&!filler.has(w)).map(w=>w.length>=6?w.slice(0,w.length>=9?6:5):w));
+    return {key,terms};
+  }
+  const fingerprint=lines=>lines.map(describeLine);
+  function similarLine(a,b){
+    if(a.key===b.key)return true;
+    if(Math.min(a.terms.size,b.terms.size)<3)return false;
+    let shared=0;for(const w of a.terms)if(b.terms.has(w))shared++;
+    return shared>=3&&shared/(a.terms.size+b.terms.size-shared)>=.60;
+  }
+  function overlaps(a,b){return a.some((x,i)=>b.some((y,j)=>x.key===y.key||(i===j&&similarLine(x,y))));}
+  function syncTalkHistory(){
+    try{
+      const raw=localStorage.getItem(talkHistoryKey);if(raw===historyRaw)return;
+      const data=JSON.parse(raw||'[]');if(!Array.isArray(data))return;
+      const saved=data.slice(-talkHistoryLimit).filter(p=>Array.isArray(p)&&p.length===2&&p.every(s=>typeof s==='string'&&s.length<=100));
+      const merged=new Map([...saved,...talkHistory.map(p=>p.lines)].map(lines=>[JSON.stringify(lines),lines]));
+      talkHistory=[...merged.values()].slice(-talkHistoryLimit).map(lines=>({lines,keys:fingerprint(lines)}));historyRaw=raw;
+    }catch(_){}
+  }
+  const newDialogue=keys=>!talkHistory.some(p=>overlaps(keys,p.keys));
+  function rememberDialogue(pair){
+    talkHistory.push(pair);if(talkHistory.length>talkHistoryLimit)talkHistory.shift();
+    try{const raw=JSON.stringify(talkHistory.map(p=>p.lines));localStorage.setItem(talkHistoryKey,raw);historyRaw=raw;}catch(_){}
+  }
+  const dialogue=lines=>({lines,keys:fingerprint(lines)});
+  const localDeck=localDialogues.map(dialogue);
+  for(let i=localDeck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[localDeck[i],localDeck[j]]=[localDeck[j],localDeck[i]];}
   function syncLines(){
     const endpoint=document.querySelector('meta[name=ochionic-agents]')?.content;
     if(!endpoint||linePending||Date.now()<lineUntil||document.hidden||low.matches||final)return;
     lineUntil=Date.now()+65000;
     linePending=fetch(endpoint+'?scene='+routeKey(),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(24000)})
     .then(async r=>{if(!r.ok){const delay=Number(r.headers.get('Retry-After'));if(delay>0)lineUntil=Date.now()+Math.max(35000,delay*1000);return null;}return r.json();})
-    .then(o=>{if(o?.source!=='gigachat'||o.editorial!=='people-and-ai'||!Array.isArray(o.lines))return;const items=new Map();
-      for(let i=0;i+1<o.lines.length;i+=2){const a=o.lines[i],b=o.lines[i+1];if(validLine(a)&&validLine(b)&&a.endsWith('?')&&!b.endsWith('?'))items.set(lineKey(a),[a,b]);}
-      remote=[...items.entries()].filter(([key])=>!recent.includes(key)).map(([,lines])=>lines).slice(0,12);
+    .then(o=>{if(o?.source!=='gigachat'||o.editorial!=='people-and-ai'||!Array.isArray(o.lines))return;syncTalkHistory();const items=[];
+      const fresh=Math.min(24,o.lines.length,Number.isInteger(o.fresh_pairs)?Math.max(0,o.fresh_pairs)*2:o.lines.length);
+      for(let i=0;i+1<fresh;i+=2){const a=cleanLine(o.lines[i]),b=cleanLine(o.lines[i+1]);if(validLine(a)&&validLine(b)&&a.endsWith('?')&&!b.endsWith('?'))items.push(dialogue([a,b]));}
+      remote=[...items,...remote].filter((p,i,all)=>newDialogue(p.keys)&&!all.slice(0,i).some(other=>overlaps(p.keys,other.keys))).slice(0,20);
     }).catch(()=>{}).finally(()=>linePending=null);
   }
   function conversationLines(){
-    syncLines();let lines,source='gigachat';
-    while(remote.length&&!lines){const pair=remote.shift();if(!recent.includes(lineKey(pair[0])))lines=pair;}
-    if(!lines){source='scripted';for(let i=0;i<localDialogues.length;i++){const pair=localDialogues[localIndex++%localDialogues.length];if(!recent.includes(lineKey(pair[0]))){lines=pair;break;}}lines??=localDialogues[localIndex++%localDialogues.length];}
-    recent.push(lineKey(lines[0]));if(recent.length>18)recent.shift();main.dataset.agentVoice=source;return {lines,source};
+    syncTalkHistory();syncLines();let pair,source='gigachat';
+    while(remote.length&&!pair){const p=remote.shift();if(newDialogue(p.keys))pair=p;}
+    if(!pair){source='scripted';while(localDeck.length&&!pair){const p=localDeck.shift();if(newDialogue(p.keys))pair=p;}}
+    if(!pair)return null;
+    rememberDialogue(pair);main.dataset.agentVoice=source;return {lines:pair.lines,source};
   }
-  main.dataset.agentVoice='scripted';syncLines();
+  main.dataset.agentVoice='scripted';syncTalkHistory();syncLines();
   const modal=document.createElement('section');modal.className='rift-ending dream-ending';modal.hidden=true;modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','rift-ending-title');modal.innerHTML='<div class="rift-ending-inner"><button type="button" class="rift-title" id="rift-ending-title" aria-label="Мы видим"><span class="rift-glyphs" aria-hidden="true"></span></button></div>';document.body.append(modal);
   const title=modal.querySelector('.rift-title'),letters=modal.querySelector('.rift-glyphs'),changes=[];let hits=0,finalCharges=[];
   for(const ch of 'Мы видим'){const e=document.createElement('span');if(ch===' '){e.textContent='\u00a0';e.className='space';}else{e.textContent=ch;changes.push(e);}letters.append(e);}
