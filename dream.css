@@ -1,4 +1,4 @@
-/* Androids share the same open plane as the page. */
+/* Agents share the same open plane as the page. */
 .world-field{background:radial-gradient(ellipse at 86% 9%,#16312888,transparent 58%) no-repeat;background-size:100% min(850px,100%)}.world-map path{stroke-opacity:.18}.world-map .rail-edge{stroke-opacity:.075}
 .world-actors{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}.world-actors .world-bot{pointer-events:none;transform-origin:center;opacity:.94;z-index:1}.world-actors .world-speech{z-index:2}.world-actors .world-bot[data-job=repair]{color:#fff3b7}.world-actors .world-bot[data-job=held]{color:white;filter:drop-shadow(0 0 7px #b4ffd8);z-index:3}.world-actors .world-bot[data-job=fall]{filter:brightness(1.7)}.world-actors .world-bot[data-job=panic] .footstep,.world-actors .world-bot[data-job=flee] .footstep{animation-duration:.10s}.world-actors .world-bot[data-job=repair] .footstep,.world-actors .world-bot[data-job=held] .footstep{animation:none}
 .world-trail{z-index:6}.world-earthquake{--tremor:0}.world-earthquake .world-actors{filter:saturate(1.5)}.world-earthquake .world-map{animation:map-tremor 140ms linear infinite alternate}@keyframes map-tremor{from{transform:translateX(calc(-4px * var(--tremor,0))) rotate(-.05deg)}to{transform:translateX(calc(4px * var(--tremor,0))) rotate(.05deg)}}
@@ -33,3 +33,5 @@
 
 /* A shared reading position: the arrow changes speaker, not the box. */
 .world-actors .world-speech[data-kind=main]{height:110px;max-width:none;padding:8px 10px;font-size:14px;line-height:1.28;animation:none;transition:none}.world-actors .world-bot[data-job=meet] .footstep{animation:none}
+
+.world-actors .world-bot[data-job=fall],.world-actors .world-bot[data-job=return]{transition:none}.world-actors .world-bot[data-job=fall] .footstep,.world-actors .world-bot[data-job=return] .footstep{animation:none}
