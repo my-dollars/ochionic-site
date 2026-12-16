@@ -11,7 +11,7 @@
   const textBlocks='h1,h2,h3,p:not(.eyebrow):not(.rift-note),dt,dd,li';
   const holes=[],fractures=[],damage=new Map(),bots=[];
   const rows=[];let conversation=null,readingSpot=null,scrollAt=-Infinity,previousSpeakers=new Set(),W=0,H=0,baseX=0,baseY=0,last=0,raf=0,nextTalk=performance.now()+900,gesture=null,final=false,returning=false,stageStarted=0,panic=0,lastTear=0,resizePending=true;
-  const G=560,HOLD=5100,LIFE=1650,READ_MS=7900,READ_HEIGHT=92,TAU=Math.PI*2;
+  const G=560,HOLD=5100,LIFE=1650,READ_MS=7900,READ_HEIGHT=110,TAU=Math.PI*2;
   function mapShape(name,attrs,cls){const s=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))s.setAttribute(k,v);if(cls)s.setAttribute('class',cls);map.append(s);}
   function viewport(){const r=field.getBoundingClientRect();baseX=r.left;baseY=r.top;}
   function resize(){viewport();if(!resizePending)return;resizePending=false;W=field.clientWidth;H=field.clientHeight;if(!W||!H)return;const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.ceil(innerWidth*d);canvas.height=Math.ceil(innerHeight*d);ctx?.setTransform(d,0,0,d,0,0);map.replaceChildren();map.setAttribute('viewBox',`0 0 ${W} ${H}`);const r=W-22,l=19;let a=`M ${r} 0`,b=`M ${l} 0`;rows.length=0;const blocks=[...main.children].filter(e=>e!==field&&e!==layer);for(const e of blocks){const y=e.getBoundingClientRect().top-baseY+e.offsetHeight*.71;if(y>60&&y<H-25)rows.push(y);}const step=Math.max(140,Math.min(280,H/Math.ceil(H/240)));for(let y=step,i=1;y<H+step;i++,y+=step){const ay=Math.min(y,H),f=y-step;const ax=i%2?r:l+W*.15,bx=i%2?l+W*.11:r-8;a+=` Q ${r} ${f+step*.67} ${ax} ${ay}`;b+=` Q ${l} ${f+step*.58} ${bx} ${ay}`;if(ay<H-10){mapShape('circle',{cx:ax,cy:ay,r:4},'rail-node');mapShape('circle',{cx:bx,cy:ay,r:4},'rail-node');}}mapShape('path',{d:a},'rail-main');mapShape('path',{d:b},'rail-edge');for(const y of rows){mapShape('path',{d:`M 0 ${y+16} H ${W*.19} Q ${W*.24} ${y+16} ${W*.27} ${y} H ${W*.78} Q ${W*.82} ${y} ${W*.86} ${y-15} H ${W}`},'rail-edge');mapShape('circle',{cx:W*.78,cy:y,r:4},'rail-node');}
@@ -91,8 +91,8 @@
     const d=Math.hypot(tx-x,ty-y),n=Math.max(2,Math.ceil(d/4));
     for(let i=1;i<=n;i++){const u=i/n;if(crosses(x+(tx-x)*u-2,y+(ty-y)*u-2,4,4,boxes))return false;}return true;
   }
-  const readingWidth=()=>Math.min(246,W-24);
-  function readingBox(x,y){const w=readingWidth();return [Math.round(x-w/2),Math.round(y-128),w,READ_HEIGHT];}
+  const readingWidth=()=>Math.min(278,W-24);
+  function readingBox(x,y){const w=readingWidth();return [Math.round(x-w/2),Math.round(y-146),w,READ_HEIGHT];}
   function clearReadingSpot(x,y){
     const [l,t,w,h]=readingBox(x,y);
     if(l<6||l+w>W-6||t<6||y>H-25||w<146||crosses(l-4,t-4,w+8,h+8))return false;
@@ -113,7 +113,7 @@
   function pairCost(a,b){return (a.spoken||0)*125+(b.spoken||0)*125+(pairUse.get(pairKey(a,b))||0)*260;}
   function findMeeting(available){
     if(available.length<2)return null;
-    const top=Math.max(134,viewTop-baseY+135),bottom=Math.min(H-25,viewBottom-baseY-35),center=Math.round(W/2);
+    const top=Math.max(152,viewTop-baseY+153),bottom=Math.min(H-25,viewBottom-baseY-35),center=Math.round(W/2);
     const choosePair=(x,y)=>{
       if(y<top||y>bottom||!clearReadingSpot(x,y))return null;
       let best=Infinity,choice=null;
@@ -155,8 +155,11 @@
     if(!shown){q.speech.hidden=true;q.tail.style.display='none';m.lastVisible=null;return;}
     const el=q.speech,line=m.lines[m.turn];
     el.dataset.kind='main';el.dataset.turn=m.turn===0?'question':'reply';el.dataset.source=m.source;
-    if(el.textContent!==line)el.textContent=line;
     el.hidden=false;
+    if(el.textContent!==line||q.fitWidth!==m.box[2]){
+      el.textContent=line;q.fitWidth=m.box[2];el.style.fontSize='';
+      for(const size of [13,12]){if(el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth)break;el.style.fontSize=size+'px';}
+    }
     if(m.lastVisible!=null)m.read+=now-m.lastVisible;
     m.lastVisible=now;
     if(m.read>=READ_MS){m.turn++;m.read=0;m.lastVisible=null;}
